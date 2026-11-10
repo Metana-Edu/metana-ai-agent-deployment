@@ -1,0 +1,14 @@
+# Install these packages with: pip install -r requirements.txt
+# >= means this version or a newer one; these are minimums, not exact pins.
+
+# Read a local .env file during development (Render can supply variables itself).
+python-dotenv>=1.0.0
+
+# Send outgoing HTTP requests to Gemini and Meta from Python.
+requests>=2.31.0
+
+# Define the web app, JSON chat route, and webhook routes.
+fastapi>=0.110.0
+
+# Run the FastAPI app and listen for incoming HTTP requests.
+uvicorn>=0.29.0

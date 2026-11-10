@@ -1,0 +1,25 @@
+# Render reads this Blueprint to create the learning project's web service.
+# YAML uses indentation to group settings. Keep spaces aligned when editing.
+services:
+  - type: web
+    # This label names the service; it does not rename your GitHub repository.
+    name: metana-ai-agent-deployment
+    runtime: python
+    # Free services can sleep and have ephemeral disk; see the README.
+    plan: free
+    # Build runs when deploying and installs the packages listed in this repo.
+    buildCommand: pip install -r requirements.txt
+    # whatsapp_server is the Python filename (without .py); app is its FastAPI
+    # object. 0.0.0.0 accepts cloud traffic, and Render supplies the PORT value.
+    startCommand: uvicorn whatsapp_server:app --host 0.0.0.0 --port $PORT
+    envVars:
+      # Prompt for your private key during initial Blueprint creation instead
+      # of committing it here. Add WhatsApp secrets in Render when reaching Module 3.
+      - key: LLM_API_KEY
+        sync: false
+      # This non-secret default can be overridden for your account's model access.
+      - key: LLM_MODEL
+        value: gemini-2.5-flash
+      # Enter the same verify token in Meta's webhook verification form.
+      - key: VERIFY_TOKEN
+        value: metana_verify_token_123
