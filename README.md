@@ -34,7 +34,7 @@ This is a hands-on **AI learning project**, designed to accompany Metana’s AI 
 
 ### 1. Create your repository
 
-Use **Use this template → Create a new repository** on the GitHub template repository. A suggested name for your own copy is:
+On the GitHub template repository, click **Use this template → Create a new repository**. If you don't see **Use this template**, click **Fork** instead; both give you your own copy. A suggested name for your own copy is:
 
 ```text
 metana-ai-agent-deployment
@@ -46,11 +46,11 @@ Make your copy public if you plan to submit it for the course certificate. Keep 
 
 Create an API key in [Google AI Studio](https://aistudio.google.com/apikey). You will store it as **`LLM_API_KEY`** in your cloud environment, not in your repository. The variable name `LLM_API_KEY` is what this template reads, even though the key comes from Gemini.
 
-The starter uses `gemini-2.5-flash`. Model access, free quotas, and availability depend on your account and may change. Check Google’s [model documentation](https://ai.google.dev/gemini-api/docs/models) and [deprecation schedule](https://ai.google.dev/gemini-api/docs/deprecations); override `LLM_MODEL` with a compatible available model if needed.
+The starter uses `gemini-3.8-flash`. When that model is overloaded (HTTP 503 "high demand") or does not respond, requests automatically fall back to `gemini-3.5-flash-lite`. Model access, free quotas, and availability depend on your account and may change. Check Google’s [model documentation](https://ai.google.dev/gemini-api/docs/models) and [deprecation schedule](https://ai.google.dev/gemini-api/docs/deprecations); override `LLM_MODEL` with a compatible available model if needed.
 
 ### 3. Create a Render web service
 
-In [Render](https://dashboard.render.com), create a **Web Service**, connect your GitHub repository, and configure:
+In [Render](https://dashboard.render.com), click **+ New → Web Service**, connect your GitHub repository, and configure:
 
 | Setting | Value |
 | --- | --- |
@@ -59,11 +59,12 @@ In [Render](https://dashboard.render.com), create a **Web Service**, connect you
 | Start command | `uvicorn whatsapp_server:app --host 0.0.0.0 --port $PORT` |
 | Instance | Free, if available for your account and suitable for your learning project |
 | Environment variable | `LLM_API_KEY` = your Gemini API key |
-| Optional model override | `LLM_MODEL` = a compatible Gemini model available to your account |
+| Environment variable | `WEB_CHAT_PASSWORD` = a password you make up (12+ characters) |
+| Optional model override | `LLM_MODEL` / `LLM_FALLBACK_MODEL` = compatible Gemini models available to your account |
 
-Alternatively, use the included `render.yaml` as a Render Blueprint. It explicitly selects the free plan and prompts for `LLM_API_KEY` during initial setup. WhatsApp variables are added later through the environment dashboard.
+Then click **Deploy Web Service**. Alternatively, use the included `render.yaml` as a Render Blueprint. It explicitly selects the free plan and prompts for `LLM_API_KEY` and `WEB_CHAT_PASSWORD` during initial setup. WhatsApp variables are added later through the environment dashboard.
 
-Once deployment succeeds, open your service’s HTTPS URL. You should see the **Metana AI Agent Playground** with the default assistant name, **Atlas**. If auto-deploy is enabled for your connected branch, subsequent GitHub commits trigger redeployments.
+Once deployment succeeds, open your service’s HTTPS URL. You should see the **Metana AI Agent Playground** with the default assistant name, **Atlas**. Type your `WEB_CHAT_PASSWORD` into the 🔒 box at the top before chatting. Your Render URL is public, so the chat stays locked until that variable is set. If auto-deploy is enabled for your connected branch, subsequent GitHub commits trigger redeployments.
 
 ### 4. Try a real action
 
@@ -92,7 +93,7 @@ Reply wording varies with the model. Look for a real task or note being retrieve
 3. Add these variables to your Render service:
    - `WHATSAPP_TOKEN`: the access token supplied by Meta.
    - `WHATSAPP_PHONE_NUMBER_ID`: the sender phone number ID, not the phone number itself.
-   - `WHATSAPP_API_VERSION`: the supported version in your Meta API Setup request example, in `vNN.N` format. Do not copy an old hard-coded version from a tutorial.
+   - `WHATSAPP_API_VERSION` (optional): defaults to `v26.0`. Only set it if Meta API Setup shows a newer version. Old versions such as `v19.0`/`v20.0` are retired and fail.
    - `VERIFY_TOKEN`: the same verification string you will enter in Meta. The learning starter defaults to `metana_verify_token_123`.
    - `WHATSAPP_APP_SECRET`: your Meta app secret, to enable webhook signature checks.
 4. Deploy the updated environment settings. In Meta’s webhook configuration, set the callback URL to:
@@ -139,15 +140,15 @@ The model selects a tool from `TOOL_SCHEMAS`; Python dispatches it through `AVAI
 - **Conversation memory** is an in-process dictionary in `agent.py`, limited to the latest 10 user/assistant messages. It disappears when the process restarts.
 - **SQLite records** are stored in `agent_data.db`. Sending `/reset` clears only conversation memory; tasks and notes are left untouched.
 - **Free cloud storage is not durable.** Render’s free service filesystem can be replaced on redeploy, restart, or idle spin-down. SQLite data can be lost at those events. Use a supported persistent database or paid persistent disk for durable records; that upgrade is not implemented by this template. See [Render’s free-service limits](https://render.com/docs/free).
-- The built-in browser page uses `web_playground_user`; direct `/api/chat` calls default to `web_user` when no ID is supplied. WhatsApp uses the sender phone number as the user ID.
-- `user_id` scoping separates database queries; it is **not authentication**. Browser visitors share the demo browser identity, and `/api/chat` accepts a caller-provided ID. This learning starter does not provide private multi-user accounts.
+- All browser chat uses the single ID `web_playground_user`, fixed on the server; any `user_id` sent to `/api/chat` is ignored. WhatsApp uses the sender phone number as the user ID.
+- `user_id` scoping separates database queries; it is **not authentication**. The only gate is `WEB_CHAT_PASSWORD`: everyone with the password shares the same browser tasks and notes. This learning starter does not provide private multi-user accounts.
 
 ### HTTP endpoints
 
 | Method | Path | Behavior |
 | --- | --- | --- |
 | `GET` | `/` | Browser chat playground. |
-| `POST` | `/api/chat` | JSON input with `message` and optional `user_id`; returns `reply` and `agent_name`. |
+| `POST` | `/api/chat` | JSON input with `message`, plus an `X-Chat-Password` header; returns `reply` and `agent_name` (401 wrong password, 503 no password set). |
 | `GET` | `/webhook` | Meta verification challenge using `hub.mode`, `hub.verify_token`, and `hub.challenge`. |
 | `POST` | `/webhook` | Receives WhatsApp events and sends a reply for incoming text messages. |
 
@@ -156,11 +157,11 @@ The model selects a tool from `TOOL_SCHEMAS`; Python dispatches it through `AVAI
 | Module | Lessons | What you build or verify |
 | --- | --- | --- |
 | 1. Launch Your Agent in the Cloud | 1–4 | Repository, Gemini key, Render deployment, and browser chat. |
-| 2. Customize Your Agent’s Brain, Tools & Memory | 5–8 | Persona, tool schemas, `get_current_time` customization, memory, and SQLite behavior. |
+| 2. Customize Your Agent’s Brain, Tools & Memory | 5–8 | Persona, tool schemas, wiring up `get_current_time`, memory, and SQLite behavior. |
 | 3. Connect Your Cloud Agent to WhatsApp | 9–12 | Webhook architecture, Meta sandbox, environment settings, and phone-based testing. |
 | 4. Polish, Troubleshoot & Claim Your Certificate | 13–16 | End-to-end checks, cloud troubleshooting, a specialized workflow, and portfolio documentation. |
 
-`get_current_time` is already connected in the starter. Lesson 7 asks you to inspect the wiring and add a `day_of_week` field; it does not require implementing the whole tool from scratch. Use `datetime.now(timezone.utc)` when formatting UTC output.
+`get_current_time` is written in `tools.py` but deliberately **not connected** in `agent.py`. Lesson 7 has you wire it in (import it, add its schema to `TOOL_SCHEMAS`, and register it in `AVAILABLE_TOOLS`). It reports UTC because cloud servers run on UTC, not your local timezone.
 
 To claim a certificate, sign in to the **Metana learning platform**, pass all 16 lesson checkpoints, and submit your public repository URL. The platform checks repository existence; it does not grade your code or verify repository ownership. Certificate issuing, accounts, and social sharing belong to the learning platform and are not implemented by this Python template.
 
@@ -188,10 +189,12 @@ Open `http://127.0.0.1:8000`. Keep `.env`, `agent_data.db`, API keys, app secret
 | Variable | Needed for | Notes |
 | --- | --- | --- |
 | `LLM_API_KEY` | Gemini responses | Read from the environment and sent in the `x-goog-api-key` request header. |
-| `LLM_MODEL` | Optional override | Defaults to `gemini-2.5-flash`; confirm model availability for your account. |
+| `LLM_MODEL` | Optional override | Defaults to `gemini-3.8-flash`; confirm model availability for your account. |
+| `LLM_FALLBACK_MODEL` | Optional override | Used when the main model is overloaded or unavailable. Defaults to `gemini-3.5-flash-lite`. |
+| `WEB_CHAT_PASSWORD` | Browser chat | Required to use the web chat. Empty means `/api/chat` stays locked. |
 | `WHATSAPP_TOKEN` | WhatsApp replies | Refresh when the supplied token expires. |
 | `WHATSAPP_PHONE_NUMBER_ID` | WhatsApp replies | Copy the sender phone number ID from Meta. |
-| `WHATSAPP_API_VERSION` | WhatsApp replies | Copy a supported version from Meta API Setup. No obsolete version is hard-coded. |
+| `WHATSAPP_API_VERSION` | WhatsApp replies | Defaults to `v26.0`. Override only if Meta API Setup shows a newer version. |
 | `VERIFY_TOKEN` | Webhook verification | Must match the value entered in Meta; learning default: `metana_verify_token_123`. |
 | `WHATSAPP_APP_SECRET` | Signed webhook validation | When set, incoming webhook signatures are checked. When empty, signature verification is skipped. |
 | `PORT` | Render start command | Supplied by the hosting platform. |
@@ -201,13 +204,15 @@ Open `http://127.0.0.1:8000`. Keep `.env`, `agent_data.db`, API keys, app secret
 | Symptom | What to check |
 | --- | --- |
 | Browser agent says the API key is missing | Set **`LLM_API_KEY`**, not only `GEMINI_API_KEY`, in the service environment. |
+| Browser chat says "Web chat is locked" or "Wrong password" | Add `WEB_CHAT_PASSWORD` in Render → Environment, redeploy, and type the same value in the 🔒 box. |
+| "Gemini is overloaded right now" | Google’s servers are busy. The fallback model was also busy; wait a minute and retry. |
 | Model returns an authentication or quota error | Check the key, account access, model availability, quota, and billing settings in Google AI Studio. |
 | First request after inactivity is slow | The free service may be waking from sleep. A wake-up can take about a minute; retry after the service is ready. |
 | Tasks disappear after redeployment or idle spin-down | The free service uses ephemeral disk. SQLite is not durable cloud storage in this setup. |
 | Browser chat works, but WhatsApp has no reply | Check token expiry, phone number ID, the configured API version, recipient eligibility, and the `messages` subscription. |
 | Webhook verification fails | Confirm your service is awake, callback ends in `/webhook`, and verify tokens match. |
 | WhatsApp logs show an attempted reply but delivery fails | Inspect the send result/status. An agent-generated reply is not proof Meta delivered a message. |
-| The time tool reports the wrong timezone | Keep `datetime.now(timezone.utc)` when displaying UTC. |
+| The time is a few hours off | It is UTC, the cloud server’s clock. That is expected; Lesson 7 explains how to convert it to your timezone. |
 
 The starter handles webhook messages synchronously. Its duplicate-message set and conversation history are kept only in process memory. Long-running model calls, retries, and restarts can affect message handling. Before expanding beyond a personal learning demo, add proper authentication, durable state, background jobs, and reliable webhook processing.
 

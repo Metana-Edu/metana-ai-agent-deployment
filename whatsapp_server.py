@@ -8,10 +8,11 @@ import os
 import hmac
 import hashlib
 import re
+import secrets
 from html import escape
 import requests
 from fastapi import FastAPI, Request, HTTPException, Query
-from fastapi.responses import PlainTextResponse, HTMLResponse
+from fastapi.responses import PlainTextResponse, HTMLResponse, JSONResponse
 from dotenv import load_dotenv
 
 from agent import generate_reply
@@ -31,8 +32,15 @@ WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN", "").strip()
 WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "").strip()
 VERIFY_TOKEN = os.getenv("VERIFY_TOKEN", "metana_verify_token_123").strip()
 WHATSAPP_APP_SECRET = os.getenv("WHATSAPP_APP_SECRET", "").strip()
-# Copy the currently supported Graph API version from your Meta API Setup example.
-WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "").strip()
+# Graph API version for sending replies. v26.0 is current; Meta retires old
+# versions (v19/v20 no longer work), so override this if API Setup shows newer.
+WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v26.0").strip() or "v26.0"
+# Anyone with your Render URL can open the web chat, so /api/chat requires this
+# password. Set WEB_CHAT_PASSWORD in Render -> Environment. Empty = chat locked.
+WEB_CHAT_PASSWORD = os.getenv("WEB_CHAT_PASSWORD", "").strip()
+# Every browser visitor shares this one ID. It is fixed on the server so a caller
+# cannot pass someone's WhatsApp number as user_id and read their tasks.
+WEB_CHAT_USER_ID = "web_playground_user"
 
 # Meta can retry an event. Remember IDs seen by this process to avoid some
 # duplicate replies. This set resets on restart and is not a durable queue.
@@ -68,6 +76,8 @@ async def web_chat_playground():
         input:focus { border-color: #0284c7; }
         button { padding: 10px 20px; background: #0284c7; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; transition: background 0.2s; }
         button:hover { background: #0369a1; }
+        .lock { padding: 12px 16px; background: #0f172a; border-bottom: 1px solid #334155; display: flex; gap: 8px; align-items: center; font-size: 0.85rem; }
+        .lock input { padding: 8px 10px; }
     </style>
 </head>
 <body>
@@ -75,6 +85,11 @@ async def web_chat_playground():
         <div class="chat-header">
             <span>🤖 __AGENT_NAME__ (Cloud Agent)</span>
             <span style="font-size: 0.8rem; background: #0369a1; padding: 4px 8px; border-radius: 4px;">Live Online</span>
+        </div>
+        <!-- The password is checked by the server, not by this page. -->
+        <div class="lock">
+            <span>🔒 Password</span>
+            <input type="password" id="chatPassword" placeholder="Your WEB_CHAT_PASSWORD" autocomplete="current-password">
         </div>
         <div class="chat-messages" id="chatMessages">
             <div class="message assistant">Hello! I'm __AGENT_NAME__, your cloud-hosted personal assistant. How can I help you manage your tasks and notes today?</div>
@@ -90,6 +105,9 @@ async def web_chat_playground():
         // Keep references to the transcript and input so we can update them.
         const messagesDiv = document.getElementById('chatMessages');
         const inputField = document.getElementById('userInput');
+        const passwordField = document.getElementById('chatPassword');
+        // Remember the password for this browser tab only (cleared when it closes).
+        try { passwordField.value = sessionStorage.getItem('chatPassword') || ''; } catch (e) {}
         
         // Enter and the Send button use the same sendMessage() function.
         inputField.addEventListener('keypress', function (e) {
@@ -111,15 +129,16 @@ async def web_chat_playground():
 
             try {
                 // Send JSON to our own server. No Gemini key is exposed here.
-                // This shared demo ID is not a login or private user account.
+                // The server picks the user ID; the page only sends the password.
                 const response = await fetch('/api/chat', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ message: text, user_id: 'web_playground_user' })
+                    headers: { 'Content-Type': 'application/json', 'X-Chat-Password': passwordField.value },
+                    body: JSON.stringify({ message: text })
                 });
                 // await pauses this function until the response body is ready.
                 const data = await response.json();
-                document.getElementById(loadingId).innerText = data.reply;
+                if (response.ok) { try { sessionStorage.setItem('chatPassword', passwordField.value); } catch (e) {} }
+                document.getElementById(loadingId).innerText = data.reply || 'Something went wrong.';
             } catch (err) {
                 document.getElementById(loadingId).innerText = 'Error connecting to cloud server.';
             }
@@ -129,7 +148,7 @@ async def web_chat_playground():
         function appendMessage(text, sender) {
             const div = document.createElement('div');
             div.className = `message ${sender}`;
-            const id = 'msg-' + Math.random().toString(36.substring(2, 9));
+            const id = 'msg-' + Math.random().toString(36).substring(2, 9);
             div.id = id;
             // innerText displays model replies as text rather than HTML.
             div.innerText = text;
@@ -145,13 +164,23 @@ async def web_chat_playground():
 
 @app.post("/api/chat")
 async def web_chat_endpoint(request: Request):
-    """Read a browser/API message and return a JSON reply."""
+    """Check the password, read a browser/API message, and return a JSON reply."""
+    if not WEB_CHAT_PASSWORD:
+        return JSONResponse(status_code=503, content={
+            "reply": "Web chat is locked. Add a WEB_CHAT_PASSWORD environment variable in Render, then redeploy."
+        })
+    # compare_digest avoids leaking how many characters matched.
+    supplied = request.headers.get("X-Chat-Password", "")
+    if not secrets.compare_digest(supplied.encode("utf-8"), WEB_CHAT_PASSWORD.encode("utf-8")):
+        return JSONResponse(status_code=401, content={
+            "reply": "Wrong password. Enter the WEB_CHAT_PASSWORD you set in Render (top of this page)."
+        })
+
     # FastAPI serializes the returned Python dictionary into a JSON response.
     data = await request.json()
     user_message = str(data.get("message", "")).strip()
-    # Direct API calls may supply an ID; the built-in page uses its own fixed
-    # ID. Query scoping is not authentication: public callers can choose IDs.
-    user_id = str(data.get("user_id", "web_user")).strip() or "web_user"
+    # Ignore any user_id in the request body: browser chat always uses one ID.
+    user_id = WEB_CHAT_USER_ID
 
     if not user_message:
         return {"reply": "Please enter a message."}
@@ -190,10 +219,10 @@ def send_whatsapp_reply(recipient_phone: str, reply_text: str) -> dict:
         print(f"[WhatsApp Dry-Run Reply to {recipient_phone}]: {reply_text}")
         return {"status": "dry_run", "to": recipient_phone, "text": reply_text}
 
-    # Validate the version’s shape. Meta still decides which versions are
-    # supported; copy the version from your own API Setup request example.
+    # Validate the version’s shape (for example v26.0). Meta still decides
+    # which versions are supported; an override must use the vNN.N format.
     if not re.fullmatch(r"v[0-9]+\.[0-9]+", WHATSAPP_API_VERSION):
-        return {"status": "error", "message": "Set WHATSAPP_API_VERSION to the supported version shown in Meta API Setup (format: vNN.N)."}
+        return {"status": "error", "message": "WHATSAPP_API_VERSION must look like v26.0 (format: vNN.N)."}
 
     url = f"https://graph.facebook.com/{WHATSAPP_API_VERSION}/{WHATSAPP_PHONE_NUMBER_ID}/messages"
     # The token authenticates this server to Meta. Do not put it in the URL.
@@ -211,7 +240,8 @@ def send_whatsapp_reply(recipient_phone: str, reply_text: str) -> dict:
     # Meta receives a JSON message request; it does not call the model here.
     resp = requests.post(url, headers=headers, json=payload, timeout=20)
     if not resp.ok:
-        print(f"⚠️ WhatsApp send failed: HTTP {resp.status_code}. Check token expiry, recipient eligibility, and API version.")
+        # Meta’s error text names the cause (expired token, unverified recipient...).
+        print(f"⚠️ WhatsApp send failed: HTTP {resp.status_code}: {str(getattr(resp, 'text', ''))[:300]}")
         return {"status": "error", "http_status": resp.status_code}
     return {"status": "sent", "http_status": resp.status_code}
 

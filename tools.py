@@ -14,7 +14,10 @@ from storage import (
 
 
 def get_current_time(**kwargs) -> dict:
-    """Returns the current server date and time."""
+    """Returns the current server date and time (cloud servers run on UTC).
+
+    Not connected to the agent yet: Lesson 7 wires it into agent.py.
+    """
     # UTC is an explicit timezone, not merely a label added to local time.
     # **kwargs accepts the user_id that the dispatcher supplies to every tool.
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")

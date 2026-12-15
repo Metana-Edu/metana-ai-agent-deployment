@@ -17,9 +17,18 @@ services:
       # of committing it here. Add WhatsApp secrets in Render when reaching Module 3.
       - key: LLM_API_KEY
         sync: false
+      # Render prompts for your own web chat password. Without it the chat stays locked.
+      - key: WEB_CHAT_PASSWORD
+        sync: false
       # This non-secret default can be overridden for your account's model access.
       - key: LLM_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.8-flash
+      # Used automatically when the main model is overloaded or unavailable.
+      - key: LLM_FALLBACK_MODEL
+        value: gemini-3.5-flash-lite
+      # Graph API version for WhatsApp replies; v19/v20 are retired by Meta.
+      - key: WHATSAPP_API_VERSION
+        value: v26.0
       # Enter the same verify token in Meta's webhook verification form.
       - key: VERIFY_TOKEN
         value: metana_verify_token_123

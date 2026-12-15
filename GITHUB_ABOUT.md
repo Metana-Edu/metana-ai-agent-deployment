@@ -28,11 +28,11 @@ The README uses these phrases in context. Avoid repeating keywords in unrelated 
 2. Update local clones after the rename:
 
    ```bash
-   git remote set-url origin https://github.com/AaronJE45/metana-ai-agent-deployment.git
+   git remote set-url origin https://github.com/Metana-Edu/metana-ai-agent-deployment.git
    ```
 
-3. Confirm the renamed repository is public and still marked as a **Template repository**.
-4. Update the course's template link from `https://github.com/AaronJE45/personal-agent-cloud` to `https://github.com/AaronJE45/metana-ai-agent-deployment` after the rename is complete. The curriculum deliberately keeps the current working template URL until then.
+3. Confirm the repository is **public** (not internal or private) and marked as a **Template repository** (Settings → General → Template repository).
+4. Update the course's template link from `https://github.com/AaronJE45/personal-agent-cloud` to `https://github.com/Metana-Edu/metana-ai-agent-deployment` once the repository is public. The curriculum deliberately keeps the current working template URL until then.
 5. Check the connected Render service still follows the intended repository and branch. Confirm auto-deploy settings rather than assuming every commit will deploy.
 
 GitHub documents redirects for renamed repositories, but recommends updating clone remotes. Do not create a different repository at the old name if you want to keep the old URL redirect working.

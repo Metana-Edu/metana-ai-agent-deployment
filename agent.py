@@ -6,7 +6,9 @@ The model chooses an action; this file decides which real function may execute.
 """
 import json
 from config import AGENT_NAME, SYSTEM_INSTRUCTION, call_model_api
-from tools import add_task, list_tasks, complete_task, save_note, search_notes, get_current_time
+# get_current_time also lives in tools.py, but it is not connected yet: wiring
+# it in (import, schema, and AVAILABLE_TOOLS entry) is the Lesson 7 exercise.
+from tools import add_task, list_tasks, complete_task, save_note, search_notes
 
 # A step is one model request, not one chat message. A tool result may require
 # another request, so cap the loop to avoid an accidental endless chain.
@@ -87,28 +89,35 @@ TOOL_SCHEMAS = [
             "required": []
         }
     },
-    {
-        "name": "get_current_time",
-        "description": "Returns the current server date and time when the user asks for the time or date.",
-        "parameters": {
-            "type": "object",
-            "properties": {},
-            "required": []
-        }
-    }
 ]
 
 # This allowlist maps model-selected names to actual Python function objects.
 # To add a tool: define it in tools.py, import it, describe its schema above,
-# and register the same name here. Never execute arbitrary model-written code.
+# and register the same name here (Lesson 7 does this for get_current_time). Never execute arbitrary model-written code.
 AVAILABLE_TOOLS = {
     "add_task": add_task,
     "list_tasks": list_tasks,
     "complete_task": complete_task,
     "save_note": save_note,
     "search_notes": search_notes,
-    "get_current_time": get_current_time,
 }
+
+
+def _is_transient_api_error(text: str) -> bool:
+    """Recognize setup/quota errors so they are not saved as chat history.
+
+    Otherwise the model would see its own "rate limit" message next turn and
+    might repeat it even after the API has recovered.
+    """
+    lowered = (text or "").lower()
+    return any(marker in lowered for marker in (
+        "rate limit reached",
+        "overloaded right now",
+        "gemini api error",
+        "network or api error",
+        "authentication error",
+        "api key is missing",
+    ))
 
 
 def reset_conversation(user_id: str = "default_user") -> str:
@@ -165,6 +174,8 @@ def generate_reply(user_message: str, user_id: str = "default_user") -> str:
         # the learner sees an explanation rather than a missing response.
         if response.get("type") != "tool_call":
             final_text = response.get("content", "I'm not sure how to respond to that.")
+            if _is_transient_api_error(final_text):
+                return final_text
             updated_history = user_history + [
                 {"role": "user", "content": cleaned_input},
                 {"role": "assistant", "content": final_text},
@@ -184,12 +195,15 @@ def generate_reply(user_message: str, user_id: str = "default_user") -> str:
         # The next loop iteration can then explain the result or request a tool.
         messages.append({
             "role": "assistant",
-            "tool_call": {"name": tool_name, "arguments": tool_args}
+            "tool_call": {"name": tool_name, "arguments": tool_args},
+            # Gemini 3 needs its original turn (with thought signature) echoed back.
+            "model_content": response.get("model_content"),
         })
         messages.append({
             "role": "tool",
             "name": tool_name,
-            "content": json.dumps(tool_result)
+            "content": json.dumps(tool_result),
+            "tool_call_id": response.get("tool_call_id"),
         })
 
     # Reaching the limit exits the loop cleanly. It does not roll back actions
