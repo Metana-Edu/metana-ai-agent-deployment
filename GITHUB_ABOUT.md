@@ -22,19 +22,14 @@ metana ai ai-learning ai-courses ai-agent ai-agents agentic-ai python fastapi ge
 
 The README uses these phrases in context. Avoid repeating keywords in unrelated sections or promising search rankings.
 
-## Rename handoff
+## Repository status
 
-1. Rename the repository to `metana-ai-agent-deployment` in GitHub Settings.
-2. Update local clones after the rename:
+This is the official course template: `https://github.com/Metana-Edu/metana-ai-agent-deployment`. It is **public** and marked as a **Template repository**, and the course links point here.
 
-   ```bash
-   git remote set-url origin https://github.com/Metana-Edu/metana-ai-agent-deployment.git
-   ```
+The earlier copy, `AaronJE45/personal-agent-cloud`, is retired. Its README points learners to this repository. Make template changes here, not there.
 
-3. Confirm the repository is **public** (not internal or private) and marked as a **Template repository** (Settings → General → Template repository).
-4. Update the course's template link from `https://github.com/AaronJE45/personal-agent-cloud` to `https://github.com/Metana-Edu/metana-ai-agent-deployment` once the repository is public. The curriculum deliberately keeps the current working template URL until then.
-5. Check the connected Render service still follows the intended repository and branch. Confirm auto-deploy settings rather than assuming every commit will deploy.
+When changing this repository:
 
-GitHub documents redirects for renamed repositories, but recommends updating clone remotes. Do not create a different repository at the old name if you want to keep the old URL redirect working.
-
-Reference: https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository
+1. Work on the `dev` branch and merge to `main` when ready. Learners copy whatever is on `main`.
+2. Keep it public and marked as a template (Settings → General → Template repository).
+3. Run the offline tests before merging: `python -m unittest discover -s tests`.
